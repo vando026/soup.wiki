@@ -12,7 +12,7 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@7f1a77
+// spark: SparkSession = org.apache.spark.sql.SparkSession@716f552f
 ```
 
 ### Simple Random Sample: Estimation
@@ -98,8 +98,6 @@ val y1 = acsrs.svymean()
 //   "yse" -> 18898.434428031083,
 //   "yvar" -> 3.571508238305906E8
 // )
-print(y1)
-// Map(lb -> 260706.25686407625, yest -> 297897.0466666667, ub -> 335087.83646925713, yse -> 18898.434428031083, yvar -> 3.571508238305906E8)
 val y2 = acsrs.svytotal()
 // y2: Map[String, Double] = Map(
 //   "lb" -> 8.024538586276268E8,
@@ -108,9 +106,9 @@ val y2 = acsrs.svytotal()
 //   "yse" -> 5.8169381169479676E7,
 //   "yvar" -> 3.383676905640217E15
 // )
-print(y2)
-// Map(lb -> 8.024538586276268E8, yest -> 9.169271096400001E8, ub -> 1.0314003606523734E9, yse -> 5.8169381169479676E7, yvar -> 3.383676905640217E15)
 ```
+
+The output below shows that proportions can also be used for estimation. 
 
 ```scala
 val lt = Summarize(sdat, col("lt200k")).data
@@ -121,10 +119,7 @@ lt.show
 // +---+----+------------------+-----+------+------------------+
 // |  1|0.51|0.2507357859531772|300.0|3078.0|0.9025341130604289|
 // +---+----+------------------+-----+------+------------------+
-//
-```
-
-```scala
+// 
 val ltsrs = Simple(lt)
 // ltsrs: Simple = Simple([1: int, ybar: double ... 4 more fields])
 val t1 = ltsrs.svymean()
@@ -135,8 +130,6 @@ val t1 = ltsrs.svymean()
 //   "yse" -> 0.02746498377860801,
 //   "yvar" -> 7.54325333959201E-4
 // )
-print(t1)
-// Map(lb -> 0.45595084357216864, yest -> 0.51, ub -> 0.5640491564278314, yse -> 0.02746498377860801, yvar -> 7.54325333959201E-4)
 val t2 = ltsrs.svytotal()
 // t2: Map[String, Double] = Map(
 //   "lb" -> 1403.4166965151348,
@@ -145,6 +138,4 @@ val t2 = ltsrs.svytotal()
 //   "yse" -> 84.53722007055545,
 //   "yvar" -> 7146.541577257523
 // )
-print(t2)
-// Map(lb -> 1403.4166965151348, yest -> 1569.78, ub -> 1736.143303484865, yse -> 84.53722007055545, yvar -> 7146.541577257523)
 ```
