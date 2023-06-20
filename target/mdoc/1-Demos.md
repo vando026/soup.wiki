@@ -12,7 +12,7 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@4e0a670d
+// spark: SparkSession = org.apache.spark.sql.SparkSession@7f1a77
 ```
 
 ### Simple Random Sample: Estimation
@@ -69,23 +69,82 @@ sdat.show
 //
 ```
 
-The first class used is `Summarize`,  The `Simple` class is used to
-computation and comes with `svymean` and `svytotal` methods to do estimation. 
+The first class used is `Summarize`, which calculates the mean and variance of
+the given column with the finite population correction (FPC) factor. 
 
-```scala 
+```scala
 val ac = Summarize(sdat, col("acres92")).data
-val acsrs = Simple(ac)
-val y1 = acsrs.svymean()
-y1.show
-val y2 = acsrs.svytotal()
-y2.show
+// ac: DataFrame = [1: int, ybar: double ... 4 more fields]
+ac.show
+// +---+-----------------+--------------------+-----+------+------------------+
+// |  1|             ybar|                yvar|    n|    N_|               fpc|
+// +---+-----------------+--------------------+-----+------+------------------+
+// |  1|297897.0466666667|1.187160081804058E11|300.0|3078.0|0.9025341130604289|
+// +---+-----------------+--------------------+-----+------+------------------+
+//
 ```
 
-```scala 
+The `Simple` class, which is for a SRS design, is used to
+compute either the estimated mean or total using the `svymean` and `svytotal` methods respectively. 
+
+```scala
+val acsrs = Simple(ac)
+// acsrs: Simple = Simple([1: int, ybar: double ... 4 more fields])
+val y1 = acsrs.svymean()
+// y1: Map[String, Double] = Map(
+//   "lb" -> 260706.25686407625,
+//   "yest" -> 297897.0466666667,
+//   "ub" -> 335087.83646925713,
+//   "yse" -> 18898.434428031083,
+//   "yvar" -> 3.571508238305906E8
+// )
+print(y1)
+// Map(lb -> 260706.25686407625, yest -> 297897.0466666667, ub -> 335087.83646925713, yse -> 18898.434428031083, yvar -> 3.571508238305906E8)
+val y2 = acsrs.svytotal()
+// y2: Map[String, Double] = Map(
+//   "lb" -> 8.024538586276268E8,
+//   "yest" -> 9.169271096400001E8,
+//   "ub" -> 1.0314003606523734E9,
+//   "yse" -> 5.8169381169479676E7,
+//   "yvar" -> 3.383676905640217E15
+// )
+print(y2)
+// Map(lb -> 8.024538586276268E8, yest -> 9.169271096400001E8, ub -> 1.0314003606523734E9, yse -> 5.8169381169479676E7, yvar -> 3.383676905640217E15)
+```
+
+```scala
 val lt = Summarize(sdat, col("lt200k")).data
+// lt: DataFrame = [1: int, ybar: double ... 4 more fields]
+lt.show
+// +---+----+------------------+-----+------+------------------+
+// |  1|ybar|              yvar|    n|    N_|               fpc|
+// +---+----+------------------+-----+------+------------------+
+// |  1|0.51|0.2507357859531772|300.0|3078.0|0.9025341130604289|
+// +---+----+------------------+-----+------+------------------+
+//
+```
+
+```scala
 val ltsrs = Simple(lt)
+// ltsrs: Simple = Simple([1: int, ybar: double ... 4 more fields])
 val t1 = ltsrs.svymean()
-t1.show
-val t2 = dsrs.svytotal()
-t2.show
+// t1: Map[String, Double] = Map(
+//   "lb" -> 0.45595084357216864,
+//   "yest" -> 0.51,
+//   "ub" -> 0.5640491564278314,
+//   "yse" -> 0.02746498377860801,
+//   "yvar" -> 7.54325333959201E-4
+// )
+print(t1)
+// Map(lb -> 0.45595084357216864, yest -> 0.51, ub -> 0.5640491564278314, yse -> 0.02746498377860801, yvar -> 7.54325333959201E-4)
+val t2 = ltsrs.svytotal()
+// t2: Map[String, Double] = Map(
+//   "lb" -> 1403.4166965151348,
+//   "yest" -> 1569.78,
+//   "ub" -> 1736.143303484865,
+//   "yse" -> 84.53722007055545,
+//   "yvar" -> 7146.541577257523
+// )
+print(t2)
+// Map(lb -> 1403.4166965151348, yest -> 1569.78, ub -> 1736.143303484865, yse -> 84.53722007055545, yvar -> 7146.541577257523)
 ```
