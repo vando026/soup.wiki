@@ -12,15 +12,16 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@399b9b0c
+// spark: SparkSession = org.apache.spark.sql.SparkSession@4e0a670d
 ```
 
 ### Simple Random Sample: Estimation
 
 This first demo shows how to estimate the mean and total for a simple random
-sample (SRS).  The data is agricultural data that I use for testing. I
-create an additional column where rows with acres > 200,000 get 1 otherwise 0.
-The total number of farms (census) is 3078. 
+sample (SRS) using agricultural data.  There is one column `acres92`, which is
+the number of acres for 300  farms sampled in 1992 using a SRS design. I create
+an additional column where rows with acres > 200,000 get 1 otherwise 0. The
+total number of farms in the census is 3078.
 
 
 ```scala 
@@ -68,24 +69,23 @@ sdat.show
 //
 ```
 
-The first class used is `Summarize`, which takes a column argument. For this
-demo, the column is number of acres in 1992. The `Simple` class is used to
+The first class used is `Summarize`,  The `Simple` class is used to
 computation and comes with `svymean` and `svytotal` methods to do estimation. 
 
 ```scala 
 val ac = Summarize(sdat, col("acres92")).data
 val acsrs = Simple(ac)
 val y1 = acsrs.svymean()
-y1
+y1.show
 val y2 = acsrs.svytotal()
-y2
+y2.show
 ```
 
 ```scala 
 val lt = Summarize(sdat, col("lt200k")).data
 val ltsrs = Simple(lt)
 val t1 = ltsrs.svymean()
-t1
+t1.show
 val t2 = dsrs.svytotal()
-t2
+t2.show
 ```
