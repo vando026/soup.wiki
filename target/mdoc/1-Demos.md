@@ -1,18 +1,24 @@
 ## Introduction and import
 
-### Simple Random Sample: Estimation
+This wiki page demos how to use the Soup package. First load the required
+packages, including the `Design` and `Compute` objects from  Soup. 
 
 ```scala
 import org.apache.spark.sql.{SparkSession, DataFrame, Column}
 import org.apache.spark.sql.functions._
-import conviva.soup.Design.Simple  
+import conviva.soup.Design._
 import conviva.soup.Compute._
 
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@57863b6d
+// spark: SparkSession = org.apache.spark.sql.SparkSession@3344b931
 ```
+
+### Simple Random Sample: Estimation
+
+This first demo shows how to estimate the mean and total for a simple random
+sample (SRS).  The data is agricultural data used for testing the methods. 
 
 
 ```scala 
@@ -21,7 +27,7 @@ val path = "./soup/src/test/data"
 // path: String = "./soup/src/test/data"
 
 // read in the data
-val srs_ = spark.read
+val sdat = spark.read
   .option("inferSchema", "true")
   .option("header", "true")
   .csv(s"$path/agsrs.csv")
@@ -30,5 +36,54 @@ val srs_ = spark.read
     when(col("acres92") < 2e5, 1).otherwise(0).alias("lt200k")
   )
   .withColumn("N_", lit(3078.0))
-// srs_: DataFrame = [acres92: int, lt200k: int ... 1 more field]
+// sdat: DataFrame = [acres92: int, lt200k: int ... 1 more field]
+sdat.show
+// +-------+------+------+
+// |acres92|lt200k|    N_|
+// +-------+------+------+
+// | 175209|     1|3078.0|
+// | 138135|     1|3078.0|
+// |  56102|     1|3078.0|
+// | 199117|     1|3078.0|
+// |  89228|     1|3078.0|
+// |  96194|     1|3078.0|
+// |  57253|     1|3078.0|
+// | 210692|     0|3078.0|
+// |  78498|     1|3078.0|
+// | 219444|     0|3078.0|
+// | 122871|     1|3078.0|
+// | 313232|     0|3078.0|
+// | 136309|     1|3078.0|
+// | 352322|     0|3078.0|
+// | 236222|     0|3078.0|
+// | 168879|     1|3078.0|
+// | 235290|     0|3078.0|
+// | 119514|     1|3078.0|
+// | 647446|     0|3078.0|
+// | 234781|     0|3078.0|
+// +-------+------+------+
+// only showing top 20 rows
+//
+```
+
+The first class used is `Summarize`, which takes a column argument. For this
+demo, the column is number of acres in 1992. The `Simple` class is used to
+computation and comes with `svymean` and `svytotal` methods to do estimation. 
+
+```scala 
+val ac = Summarize(sdat, col("acres92")).data
+val acsrs = Simple(ac)
+val y1 = acsrs.svymean()
+val y2 = acsrs.svytotal()
+```
+
+A similar example is shown for proportions, where rows with acres > 200,000 get
+a 1 otherwise 0. 
+
+
+```scala 
+val lt = Summarize(sdat, col("lt200k")).data
+val ltsrs = Simple(lt)
+val t1 = ltsrs.svymean()
+val t2 = dsrs.svytotal()
 ```
