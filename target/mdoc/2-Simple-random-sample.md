@@ -21,7 +21,7 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@7ab0b0df
+// spark: SparkSession = org.apache.spark.sql.SparkSession@3955dd7b
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -203,7 +203,8 @@ val smpdat = pdat.where(col("cluId") =!= 2)
 val smpdat1 = smpdat.withColumn("N_", lit(N))
 // smpdat1: DataFrame = [customerId: bigint, sessionId: bigint ... 15 more fields]
 ``` 
-We are ready to use the `Summarize` and `Simple` classes for estimation.
+We are ready to use the `Summarize` and `Simple` classes for estimation. The
+below code estimates the  number of `isEnded` and `hasJoined` sessions. 
 
 ```scala
 val ended = Summarize(smpdat1, col("isEnded").cast("integer")).data
@@ -228,6 +229,24 @@ smpEnded.svytotal()
 // )
 ```
 
-
+```scala
+val joined = Summarize(smpdat1, col("life_hasJoined").cast("integer")).data
+// joined: DataFrame = [1: int, ybar: double ... 4 more fields]
+joined.show
+// +---+------------------+--------------------+-------+-------+------------------+
+// |  1|              ybar|                yvar|      n|     N_|               fpc|
+// +---+------------------+--------------------+-------+-------+------------------+
+// |  1|0.9937137454322439|0.006246897203729242|39133.0|58872.0|0.3352867237396385|
+// +---+------------------+--------------------+-------+-------+------------------+
+// 
+val smpJoined = Simple(joined)
+// smpJoined: Simple = Simple([1: int, ybar: double ... 4 more fields])
+smpJoined.svytotal()
+// res8: Map[String, Double] = Map(
+//   "lb" -> 58475.22005708421,
+//   "yest" -> 58501.915621087064,
+//   "ub" -> 58528.61118508992,
+//   "yse" -> 13.620014713793015,
+//   "yvar" -> 185.50480080393822
+// )
 ```
-

@@ -1,6 +1,6 @@
 ## Introduction and import
 
-Welcome to the conviva-soup wiki. This wiki page provides installation instructions. 
+This wiki page provides installation instructions. 
 
 1. You can either compile the JAR yourself by cloning this repo and running build.sbt. 
 2. Download the latest JAR version from the versions folder of this repo (`soup_2_12_0_0_*.jar`) and upload it directly to your local JAR folder or to Databricks. 
@@ -16,6 +16,6 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@7ab0b0df
+// spark: SparkSession = org.apache.spark.sql.SparkSession@3955dd7b
 ```
 
