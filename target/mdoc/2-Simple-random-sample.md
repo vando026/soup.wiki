@@ -21,7 +21,7 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@3955dd7b
+// spark: SparkSession = org.apache.spark.sql.SparkSession@3d68ab24
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -36,11 +36,11 @@ val sdat = spark.read
     col("acres92"),
     when(col("acres92") < 2e5, 1).otherwise(0).alias("lt200k")
   )
-  .withColumn("N_", lit(3078.0))
+  .withColumn("N", lit(3078.0))
 // sdat: DataFrame = [acres92: int, lt200k: int ... 1 more field]
 sdat.show
 // +-------+------+------+
-// |acres92|lt200k|    N_|
+// |acres92|lt200k|     N|
 // +-------+------+------+
 // | 175209|     1|3078.0|
 // | 138135|     1|3078.0|
@@ -68,14 +68,15 @@ sdat.show
 ```
 
 The first class used is `Summarize`, which calculates the mean and variance of
-the given column with the finite population correction (FPC) factor. 
+the given column with the finite population correction (FPC) factor. You must
+make sure you pass a column called `N`, which represents the population total.
 
 ```scala
-val ac = Summarize(sdat, col("acres92")).data
+val ac = Summarize(sdat, y = "acres92").compute
 // ac: DataFrame = [1: int, ybar: double ... 4 more fields]
 ac.show
 // +---+-----------------+--------------------+-----+------+------------------+
-// |  1|             ybar|                yvar|    n|    N_|               fpc|
+// |  1|             ybar|                yvar| smpN|     N|               fpc|
 // +---+-----------------+--------------------+-----+------+------------------+
 // |  1|297897.0466666667|1.187160081804058E11|300.0|3078.0|0.9025341130604289|
 // +---+-----------------+--------------------+-----+------+------------------+
@@ -89,31 +90,19 @@ compute either the estimated mean or total using the `svymean` and `svytotal` me
 val acsrs = Simple(ac)
 // acsrs: Simple = Simple([1: int, ybar: double ... 4 more fields])
 val y1 = acsrs.svymean()
-// y1: Map[String, Double] = Map(
-//   "lb" -> 260706.25686407625,
-//   "yest" -> 297897.0466666667,
-//   "ub" -> 335087.83646925713,
-//   "yse" -> 18898.434428031083,
-//   "yvar" -> 3.571508238305906E8
-// )
+// y1: DataFrame = [1: int, yest: double ... 7 more fields]
 val y2 = acsrs.svytotal()
-// y2: Map[String, Double] = Map(
-//   "lb" -> 8.024538586276268E8,
-//   "yest" -> 9.169271096400001E8,
-//   "ub" -> 1.0314003606523734E9,
-//   "yse" -> 5.8169381169479676E7,
-//   "yvar" -> 3.383676905640217E15
-// )
+// y2: DataFrame = [1: int, yest: double ... 7 more fields]
 ```
 
 The output below shows that proportions can also be used for estimation. 
 
 ```scala
-val lt = Summarize(sdat, col("lt200k")).data
+val lt = Summarize(sdat, y = "lt200k").compute
 // lt: DataFrame = [1: int, ybar: double ... 4 more fields]
 lt.show
 // +---+----+------------------+-----+------+------------------+
-// |  1|ybar|              yvar|    n|    N_|               fpc|
+// |  1|ybar|              yvar| smpN|     N|               fpc|
 // +---+----+------------------+-----+------+------------------+
 // |  1|0.51|0.2507357859531772|300.0|3078.0|0.9025341130604289|
 // +---+----+------------------+-----+------+------------------+
@@ -121,21 +110,63 @@ lt.show
 val ltsrs = Simple(lt)
 // ltsrs: Simple = Simple([1: int, ybar: double ... 4 more fields])
 val t1 = ltsrs.svymean()
-// t1: Map[String, Double] = Map(
-//   "lb" -> 0.45595084357216864,
-//   "yest" -> 0.51,
-//   "ub" -> 0.5640491564278314,
-//   "yse" -> 0.02746498377860801,
-//   "yvar" -> 7.54325333959201E-4
-// )
+// t1: DataFrame = [1: int, yest: double ... 7 more fields]
 val t2 = ltsrs.svytotal()
-// t2: Map[String, Double] = Map(
-//   "lb" -> 1403.4166965151348,
-//   "yest" -> 1569.78,
-//   "ub" -> 1736.143303484865,
-//   "yse" -> 84.53722007055545,
-//   "yvar" -> 7146.541577257523
-// )
+// t2: DataFrame = [1: int, yest: double ... 7 more fields]
+```
+
+You can also obtain estimates by some grouping variable. Consider the same
+agricultiral data and `acres92` by region (the grouping variable).  
+
+
+```scala
+val strdat_ = spark.read
+  .option("inferSchema", "true")
+  .option("header", "true")
+  .csv(s"$path/agstrat.csv")
+  .withColumn("lt200k",
+    when(col("acres92") < 2e5, 1).otherwise(0))
+  .withColumn("N", 
+    when(col("region") === "NE", 220.0)
+    .when(col("region") === "NC", 1054.0)
+    .when(col("region") === "S", 1382.0)
+    .when(col("region") === "W", 422.0))
+// strdat_: DataFrame = [county: string, state: string ... 5 more fields]
+```
+
+We pass the `region` column as an argument to the `strata` parameter to get
+estimates by region. The group means and totals are shown using the `svymeans`
+and `svytotal` methods, as shown before. 
+
+```scala
+val strdat = Summarize(strdat_, y = "acres92", strata = "region").compute
+// strdat: DataFrame = [region: string, ybar: double ... 4 more fields]
+val dstr = Simple(strdat)
+// dstr: Simple = Simple([region: string, ybar: double ... 4 more fields])
+val regionMeans  = dstr.svymean()
+// regionMeans: DataFrame = [region: string, yest: double ... 7 more fields]
+regionMeans.show
+// +------+------------------+------------------+------------------+------------------+-----+------------------+-----+------+
+// |region|              yest|               yse|                lb|                ub|   df|             tstat| smpN|     N|
+// +------+------------------+------------------+------------------+------------------+-----+------------------+-----+------+
+// |    NE| 97629.80952380953|18149.493862716245|59770.628739807195|135488.99030781185| 20.0|  2.08596344726587| 21.0| 220.0|
+// |    NC| 300504.1553398058|16107.589410964953| 268554.8281188494|332453.48256076226|102.0|1.9834952584033176|103.0|1054.0|
+// |     W|  662295.512195122| 93403.65459488073| 473519.6845287413| 851071.3398615026| 40.0|2.0210753903062706| 41.0| 422.0|
+// |     S|211315.04444444444| 18925.35436028575|  173883.991114391|248746.09777449787|134.0|1.9778257578416238|135.0|1382.0|
+// +------+------------------+------------------+------------------+------------------+-----+------------------+-----+------+
+// 
+val regionTots = dstr.svytotal()
+// regionTots: DataFrame = [region: string, yest: double ... 7 more fields]
+regionTots.show
+// +------+--------------------+--------------------+--------------------+--------------------+-----+------------------+-----+------+
+// |region|                yest|                 yse|                  lb|                  ub|   df|             tstat| smpN|     N|
+// +------+--------------------+--------------------+--------------------+--------------------+-----+------------------+-----+------+
+// |    NE|2.1478558095238097E7|  3992888.6497975737|1.3149538322757585E7|2.9807577867718607E7| 20.0|  2.08596344726587| 21.0| 220.0|
+// |    NC| 3.167313797281553E8|1.6977399239157062E7|2.8305678883726716E8|3.5040597061904347E8|102.0|1.9834952584033176|103.0|1054.0|
+// |     W|2.7948870614634144E8| 3.941634223903967E7| 1.998253068711288E8| 3.591521054215541E8| 40.0|2.0210753903062706| 41.0| 422.0|
+// |     S| 2.920373914222222E8|2.6154839725914907E7|2.4030767572008833E8|3.4376710712435603E8|134.0|1.9778257578416238|135.0|1382.0|
+// +------+--------------------+--------------------+--------------------+--------------------+-----+------------------+-----+------+
+//
 ```
 
 ### Conviva data
@@ -147,7 +178,7 @@ Consider this to be the census data.
 val pdat = spark.read.parquet(s"$path/tlb_ssm101_23_06_19_20.parquet")
 // pdat: DataFrame = [customerId: bigint, sessionId: bigint ... 14 more fields]
 pdat.columns
-// res3: Array[String] = Array(
+// res5: Array[String] = Array(
 //   "customerId",
 //   "sessionId",
 //   "firstReceivedTimeMs",
@@ -200,18 +231,23 @@ distribution.
 val smpdat = pdat.where(col("cluId") =!= 2)
 // smpdat: org.apache.spark.sql.Dataset[org.apache.spark.sql.Row] = [customerId: bigint, sessionId: bigint ... 14 more fields]
 // add column with popSize N (required)
-val smpdat1 = smpdat.withColumn("N_", lit(N))
-// smpdat1: DataFrame = [customerId: bigint, sessionId: bigint ... 15 more fields]
+val smpdat1 = smpdat
+    .withColumn("N", lit(N))
+    .withColumn("isEnded", col("isEnded").cast("integer"))
+    .withColumn("hasJoined", col("life_hasJoined").cast("integer"))
+// smpdat1: DataFrame = [customerId: bigint, sessionId: bigint ... 16 more fields]
 ``` 
+
 We are ready to use the `Summarize` and `Simple` classes for estimation. The
-below code estimates the  number of `isEnded` and `hasJoined` sessions. 
+below code estimates the  number of `isEnded` and `hasJoined` sessions from the
+sample data. 
 
 ```scala
-val ended = Summarize(smpdat1, col("isEnded").cast("integer")).data
+val ended = Summarize(smpdat1, y = "isEnded").compute
 // ended: DataFrame = [1: int, ybar: double ... 4 more fields]
 ended.show
 // +---+-------------------+--------------------+-------+-------+------------------+
-// |  1|               ybar|                yvar|      n|     N_|               fpc|
+// |  1|               ybar|                yvar|   smpN|      N|               fpc|
 // +---+-------------------+--------------------+-------+-------+------------------+
 // |  1|0.04052845424577722|0.038886892353219876|39133.0|58872.0|0.3352867237396385|
 // +---+-------------------+--------------------+-------+-------+------------------+
@@ -220,21 +256,15 @@ ended.show
 val smpEnded = Simple(ended)
 // smpEnded: Simple = Simple([1: int, ybar: double ... 4 more fields])
 smpEnded.svytotal()
-// res6: Map[String, Double] = Map(
-//   "lb" -> 2319.3858965181244,
-//   "yest" -> 2385.9911583573967,
-//   "ub" -> 2452.596420196669,
-//   "yse" -> 33.98184979983521,
-//   "yvar" -> 1154.7661158185601
-// )
+// res8: DataFrame = [1: int, yest: double ... 7 more fields]
 ```
 
 ```scala
-val joined = Summarize(smpdat1, col("life_hasJoined").cast("integer")).data
+val joined = Summarize(smpdat1, y = "hasJoined").compute
 // joined: DataFrame = [1: int, ybar: double ... 4 more fields]
 joined.show
 // +---+------------------+--------------------+-------+-------+------------------+
-// |  1|              ybar|                yvar|      n|     N_|               fpc|
+// |  1|              ybar|                yvar|   smpN|      N|               fpc|
 // +---+------------------+--------------------+-------+-------+------------------+
 // |  1|0.9937137454322439|0.006246897203729242|39133.0|58872.0|0.3352867237396385|
 // +---+------------------+--------------------+-------+-------+------------------+
@@ -242,11 +272,5 @@ joined.show
 val smpJoined = Simple(joined)
 // smpJoined: Simple = Simple([1: int, ybar: double ... 4 more fields])
 smpJoined.svytotal()
-// res8: Map[String, Double] = Map(
-//   "lb" -> 58475.22005708421,
-//   "yest" -> 58501.915621087064,
-//   "ub" -> 58528.61118508992,
-//   "yse" -> 13.620014713793015,
-//   "yvar" -> 185.50480080393822
-// )
+// res10: DataFrame = [1: int, yest: double ... 7 more fields]
 ```
