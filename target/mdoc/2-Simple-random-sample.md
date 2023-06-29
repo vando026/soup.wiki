@@ -5,11 +5,12 @@ random sample (SRS) using the `Simple` object from `soup`.
 
 ### Agricultural data
 
-This first demo shows how to estimate the mean and total for a simple random
-sample (SRS) using agricultural data.  One of the  columns `acres92`  is
-the number of acres for 300  farms sampled in 1992 using a SRS design. I create
-an additional column where acres > 200,000 get a  1 or otherwise 0. The
-total number of farms in the census is 3078.
+This first demo shows how to estimate means, proportions and totals from a
+simple random sample (SRS) design using agricultural data.  To estimate means
+and totals, I use the  column `acres92`, which  is the number of acres for 300
+farms randomly sampled in 1992. To estimate proportions,  I create a column
+where acres > 200,000 are coded as a  1 otherwise 0. The total number of farms
+in the census is 3078.
 
 
 
@@ -22,7 +23,7 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@5b2a1900
+// spark: SparkSession = org.apache.spark.sql.SparkSession@2dafc95e
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -68,9 +69,10 @@ sdat.show
 //
 ```
 
-The first class used is `Summarize`, which calculates the mean and variance of
-the given column with the finite population correction (FPC) factor. You must
-make sure you pass a column called `N`, which represents the population total.
+I use the `Summarize` class to aggregate the data and obtain the mean and
+variance of `acres92`  with the finite population correction (FPC) factor. You
+can specify any column name, but you must make sure you pass a column called
+`N`, which represents the population total.
 
 ```scala
 val ac = Summarize(sdat, y = "acres92").compute
@@ -84,8 +86,8 @@ ac.show
 //
 ```
 
-The `Simple` class, which is for a SRS design, is used to
-compute either the estimated mean or total using the `svymean` and `svytotal` methods respectively. 
+The `Simple` class is used to obtain estimates from a SRS design. To
+compute either the estimated mean or total, use the `svymean` and `svytotal` methods respectively. 
 
 ```scala
 val acsrs = Simple(ac)
@@ -110,8 +112,7 @@ y2.show
 //
 ```
 
-The output below shows that proportions can also be used for estimation using
-the `svymean` method. 
+The methods also work for proportions.
 
 ```scala
 val lt = Summarize(sdat, y = "lt200k").compute
@@ -179,9 +180,7 @@ val strdat_ = spark.read
 // strdat_: DataFrame = [county: string, state: string ... 5 more fields]
 ```
 
-We pass the `region` column as an argument to the `strata` parameter to get
-the estimates by region. The group means and totals are shown using the `svymeans`
-and `svytotal` methods, as before. 
+We pass the `region` column as an argument to the `strata` parameter. The estimated  means and totals by group are obtained using the `svymeans` and `svytotal` methods, as before. 
 
 ```scala
 val strdat = Summarize(strdat_, y = "acres92", strata = "region").compute
@@ -267,9 +266,7 @@ popVars.show
 //
 ``` 
 
-Now, simulate sampling by dropping `custId = 2` and using the remaining two clusters to estimate the
-metric quantities. Sessions were randomly assigned to clusterId using a uniform
-distribution. 
+Now, we need to impose some sampling strategy on this data. Sessions were randomly assigned to clusterId using a uniform distribution. Therefore, we can simulate a SRS design by dropping `custId = 2` and using the remaining two clusters to estimate the population quantities. 
 
 ```scala 
 // drop cluster 2

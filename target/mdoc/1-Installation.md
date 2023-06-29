@@ -16,6 +16,6 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@5b2a1900
+// spark: SparkSession = org.apache.spark.sql.SparkSession@2dafc95e
 ```
 
