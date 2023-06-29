@@ -1,13 +1,14 @@
 ## Simple Random Sample: Estimation
 
 This page demonstrates how to estimate population quantities for a simple
-random sample (SRS). 
+random sample (SRS) using the `Simple` object from `soup`. 
 
 ### Agricultural data
+
 This first demo shows how to estimate the mean and total for a simple random
-sample (SRS) using agricultural data.  There is one column `acres92`, which is
+sample (SRS) using agricultural data.  One of the  columns `acres92`  is
 the number of acres for 300  farms sampled in 1992 using a SRS design. I create
-an additional column where rows with acres > 200,000 get 1 otherwise 0. The
+an additional column where acres > 200,000 get a  1 or otherwise 0. The
 total number of farms in the census is 3078.
 
 
@@ -21,7 +22,7 @@ import conviva.soup.Compute._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@3d68ab24
+// spark: SparkSession = org.apache.spark.sql.SparkSession@5b2a1900
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -91,11 +92,26 @@ val acsrs = Simple(ac)
 // acsrs: Simple = Simple([1: int, ybar: double ... 4 more fields])
 val y1 = acsrs.svymean()
 // y1: DataFrame = [1: int, yest: double ... 7 more fields]
+y1.show
+// +---+-----------------+------------------+------------------+------------------+-----+------------------+-----+------+
+// |  1|             yest|               yse|                lb|                ub|   df|             tstat| smpN|     N|
+// +---+-----------------+------------------+------------------+------------------+-----+------------------+-----+------+
+// |  1|297897.0466666667|18898.434428031083|260706.25686407625|335087.83646925713|299.0|1.9679296686834136|300.0|3078.0|
+// +---+-----------------+------------------+------------------+------------------+-----+------------------+-----+------+
+// 
 val y2 = acsrs.svytotal()
 // y2: DataFrame = [1: int, yest: double ... 7 more fields]
+y2.show
+// +---+-------------------+--------------------+-------------------+--------------------+-----+------------------+-----+------+
+// |  1|               yest|                 yse|                 lb|                  ub|   df|             tstat| smpN|     N|
+// +---+-------------------+--------------------+-------------------+--------------------+-----+------------------+-----+------+
+// |  1|9.169271096400001E8|5.8169381169479676E7|8.024538586276268E8|1.0314003606523734E9|299.0|1.9679296686834136|300.0|3078.0|
+// +---+-------------------+--------------------+-------------------+--------------------+-----+------------------+-----+------+
+//
 ```
 
-The output below shows that proportions can also be used for estimation. 
+The output below shows that proportions can also be used for estimation using
+the `svymean` method. 
 
 ```scala
 val lt = Summarize(sdat, y = "lt200k").compute
@@ -111,12 +127,41 @@ val ltsrs = Simple(lt)
 // ltsrs: Simple = Simple([1: int, ybar: double ... 4 more fields])
 val t1 = ltsrs.svymean()
 // t1: DataFrame = [1: int, yest: double ... 7 more fields]
+t1.show
+// +---+----+-------------------+-------------------+------------------+-----+------------------+-----+------+
+// |  1|yest|                yse|                 lb|                ub|   df|             tstat| smpN|     N|
+// +---+----+-------------------+-------------------+------------------+-----+------------------+-----+------+
+// |  1|0.51|0.02746498377860801|0.45595084357216864|0.5640491564278314|299.0|1.9679296686834136|300.0|3078.0|
+// +---+----+-------------------+-------------------+------------------+-----+------------------+-----+------+
+// 
 val t2 = ltsrs.svytotal()
 // t2: DataFrame = [1: int, yest: double ... 7 more fields]
+t2.show
+// +---+-------+-----------------+------------------+-----------------+-----+------------------+-----+------+
+// |  1|   yest|              yse|                lb|               ub|   df|             tstat| smpN|     N|
+// +---+-------+-----------------+------------------+-----------------+-----+------------------+-----+------+
+// |  1|1569.78|84.53722007055545|1403.4166965151348|1736.143303484865|299.0|1.9679296686834136|300.0|3078.0|
+// +---+-------+-----------------+------------------+-----------------+-----+------------------+-----+------+
+//
 ```
 
-You can also obtain estimates by some grouping variable. Consider the same
-agricultiral data and `acres92` by region (the grouping variable).  
+Note that you can specify the alpha value to calculate confidence intervals as
+follows (the default alpha is 0.05).
+
+```scala
+val t3 = ltsrs.svymean(0.1)
+// t3: DataFrame = [1: int, yest: double ... 7 more fields]
+t3.show
+// +---+----+-------------------+-------------------+------------------+-----+------------------+-----+------+
+// |  1|yest|                yse|                 lb|                ub|   df|             tstat| smpN|     N|
+// +---+----+-------------------+-------------------+------------------+-----+------------------+-----+------+
+// |  1|0.51|0.02746498377860801|0.46468371696236066|0.5553162830376394|299.0|1.6499657674269366|300.0|3078.0|
+// +---+----+-------------------+-------------------+------------------+-----+------------------+-----+------+
+//
+```
+
+You can also obtain estimates by some grouping variable. Consider the obtaining
+estimates for `acres92` by region (the grouping variable).  
 
 
 ```scala
@@ -135,8 +180,8 @@ val strdat_ = spark.read
 ```
 
 We pass the `region` column as an argument to the `strata` parameter to get
-estimates by region. The group means and totals are shown using the `svymeans`
-and `svytotal` methods, as shown before. 
+the estimates by region. The group means and totals are shown using the `svymeans`
+and `svytotal` methods, as before. 
 
 ```scala
 val strdat = Summarize(strdat_, y = "acres92", strata = "region").compute
@@ -171,14 +216,14 @@ regionTots.show
 
 ### Conviva data
 
-The next demonstration uses Conviva 1 minute data for June 2023, 19:20.
+The second demo uses Conviva 1 minute data for June 2023, 19:20.
 Consider this to be the census data. 
 
 ```scala
 val pdat = spark.read.parquet(s"$path/tlb_ssm101_23_06_19_20.parquet")
 // pdat: DataFrame = [customerId: bigint, sessionId: bigint ... 14 more fields]
 pdat.columns
-// res5: Array[String] = Array(
+// res10: Array[String] = Array(
 //   "customerId",
 //   "sessionId",
 //   "firstReceivedTimeMs",
@@ -256,7 +301,7 @@ ended.show
 val smpEnded = Simple(ended)
 // smpEnded: Simple = Simple([1: int, ybar: double ... 4 more fields])
 smpEnded.svytotal()
-// res8: DataFrame = [1: int, yest: double ... 7 more fields]
+// res13: DataFrame = [1: int, yest: double ... 7 more fields]
 ```
 
 ```scala
@@ -272,5 +317,5 @@ joined.show
 val smpJoined = Simple(joined)
 // smpJoined: Simple = Simple([1: int, ybar: double ... 4 more fields])
 smpJoined.svytotal()
-// res10: DataFrame = [1: int, yest: double ... 7 more fields]
+// res15: DataFrame = [1: int, yest: double ... 7 more fields]
 ```
