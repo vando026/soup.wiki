@@ -11,7 +11,7 @@ import conviva.soup.Design._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@7fe2d4f4
+// spark: SparkSession = org.apache.spark.sql.SparkSession@534f5fd3
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -42,9 +42,10 @@ pdat.columns
 
 First calculate the population quantities from the census data. 
 
-```scala  mdoc
+```scala
 // Calculate population quantities
 val N = pdat.count.toDouble
+// N: Double = 58872.0
 
 val popVars = pdat.agg(
     sum(col("isEnded").cast("integer")).alias("isEnded"),
@@ -53,29 +54,50 @@ val popVars = pdat.agg(
     sum(col("life_exitDuringPreRoll").cast("integer")).alias("exitDuringPreRoll"),
     sum(col("life_heartbeatCount")).alias("heartbeatCount")
 )
+// popVars: org.apache.spark.sql.package.DataFrame = [isEnded: bigint, hasJoined: bigint ... 3 more fields]
 popVars.show
+// +-------+---------+--------------+-----------------+--------------+
+// |isEnded|hasJoined|isExitDueToCIR|exitDuringPreRoll|heartbeatCount|
+// +-------+---------+--------------+-----------------+--------------+
+// |   2437|    58489|            42|                0|       2548301|
+// +-------+---------+--------------+-----------------+--------------+
+//
 ``` 
 
 Now, we need to impose some sampling strategy on this data. Sessions were randomly assigned to clusterId using a uniform distribution. Therefore, we can simulate a SRS design by dropping `custId = 2` and using the remaining two clusters to estimate the population quantities. 
 
-```scala  mdoc
+```scala
 // drop cluster 2
 val smpdat = pdat.where(col("cluId") =!= 2)
+// smpdat: org.apache.spark.sql.Dataset[org.apache.spark.sql.Row] = [customerId: bigint, sessionId: bigint ... 14 more fields]
 // add column with popSize N (required)
 val smpdat1 = smpdat
     .withColumn("N", lit(N))
     .withColumn("isEnded", col("isEnded").cast("integer"))
     .withColumn("hasJoined", col("life_hasJoined").cast("integer"))
-smpdat1.limit(5).show
+// smpdat1: org.apache.spark.sql.package.DataFrame = [customerId: bigint, sessionId: bigint ... 16 more fields]
 ``` 
 
 We can use  the `SRS` class for estimation. The
 below code estimates the  number of `isEnded` and `hasJoined` sessions from the
 sample data. 
 
-```scala 
+```scala
 val srs = SRS(smpdat1, popSize = col("N"))
+// srs: SRS = SRS(
+//   [customerId: bigint, sessionId: bigint ... 16 more fields],
+//   N,
+//   null,
+//   null,
+//   0.05
+// )
 srs.svymean(col("isEnded")).show
+// +------+--------------------+--------------------+-------------------+--------------------+-------+-----------------+-------+-------+
+// |strata|                yest|                 yse|                 lb|                  ub|     df|            tstat|smpSize|popSize|
+// +------+--------------------+--------------------+-------------------+--------------------+-------+-----------------+-------+-------+
+// |     1|0.040528454245777217|5.772158207608915E-4|0.03939709703285304|0.041659811458701394|39132.0|1.960024608183494|39133.0|58872.0|
+// +------+--------------------+--------------------+-------------------+--------------------+-------+-----------------+-------+-------+
+//
 ```
 
 ```scala 
