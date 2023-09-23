@@ -7,7 +7,7 @@ For demonstration, I use a data collected from a SRS of 300 from 3078 farms in t
 States from a total of 3078 farms.  The first columns (`acres92`) is the number
 of acres each farm has for 1992, the second columns (`acres87`) is for 1987. I
 create a third column (`lt200k`), which assigns a farm the value 1 if it has  
-> 200,000 acres, otherwise 0.
+less than 200,000 acres, otherwise 0.
 
 ```scala 
 import org.apache.spark.sql.{SparkSession, DataFrame, Column}
@@ -17,7 +17,7 @@ import conviva.soup.Design._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@6c3ce9bd
+// spark: SparkSession = org.apache.spark.sql.SparkSession@581c7776
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
