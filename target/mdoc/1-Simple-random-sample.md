@@ -1,9 +1,9 @@
 This page demonstrates how to estimate population quantities for a simple
 random sample (SRS) using the `SRS` class from `soup`. 
 
-### Agricultural demo data
+### Demo: agricultural data
 
-For demonstration, I use a data collected from a SRS of 300 farms in the United
+For demonstration, I use a data collected from a SRS of 300 from 3078 farms in the United
 States from a total of 3078 farms.  The first columns (`acres92`) is the number
 of acres each farm has for 1992, the second columns (`acres87`) is for 1987. I
 create a third column (`lt200k`), which assigns a farm the value 1 if it has  
@@ -17,7 +17,7 @@ import conviva.soup.Design._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@72aa3a15
+// spark: SparkSession = org.apache.spark.sql.SparkSession@6c3ce9bd
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -48,7 +48,7 @@ agdat.limit(5).show
 //
 ```
 
-### Estimatiom
+### Estimation
 
 This section shows how to estimate means (proportions), totals, and ratios
 using the `SRS` class.  The `SRS` class takes a `DataFrame` and a `Column`
@@ -122,7 +122,7 @@ acrat.show
 //
 ```
 
-### Estimates by strata
+### Estimation by strata
 
 To estimate means (proportions) or totals by strata, pass an argument to the
 `strata` parameter. To demonstrate, I read in agricultural data stratified by
