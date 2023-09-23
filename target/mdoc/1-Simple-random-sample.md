@@ -1,18 +1,16 @@
 ## Simple Random Sample: Estimation
 
 This page demonstrates how to estimate population quantities for a simple
-random sample (SRS) using the `Simple` object from `soup`. 
+random sample (SRS) using the `SRS` class from `soup`. 
 
-### Agricultural data
+### Agricultural demo data
 
-This first demo shows how to estimate means, proportions and totals from a
-simple random sample (SRS) design using agricultural data.  To estimate means
-and totals, I use the  column `acres92`, which  is the number of acres for 300
-farms randomly sampled in 1992. To estimate proportions,  I create a column
-where acres > 200,000 are coded as a  1 otherwise 0. The total number of farms
-in the census is 3078.
-
-
+This first demo shows how to estimate means (proportions), totals, and ratios
+from a simple random sample (SRS) design using agricultural data.  To estimate
+means and totals, I use the  column `acres92`, which  is the number of acres
+for 300 farms randomly sampled in 1992. To estimate proportions,  I create a
+    column where acres > 200,000 are coded as a  1 otherwise 0. The total
+    number of farms in the census is 3078.
 
 ```scala 
 import org.apache.spark.sql.{SparkSession, DataFrame, Column}
@@ -22,156 +20,131 @@ import conviva.soup.Design._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@3b75ad65
+// spark: SparkSession = org.apache.spark.sql.SparkSession@79ab203b
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
 // path: String = "./soup/src/test/data"
 
 // read in the data
-val sdat = spark.read
+val agdat = spark.read
   .option("inferSchema", "true")
   .option("header", "true")
-  .csv(s"$path/agsrs.csv")
+  .csv(s"$path/agsrs2.csv")
   .select(
     col("acres92"),
+    col("acres87"),
     when(col("acres92") < 2e5, 1).otherwise(0).alias("lt200k")
   )
   .withColumn("N", lit(3078.0))
-// sdat: DataFrame = [acres92: int, lt200k: int ... 1 more field]
-sdat.show
-// +-------+------+------+
-// |acres92|lt200k|     N|
-// +-------+------+------+
-// | 175209|     1|3078.0|
-// | 138135|     1|3078.0|
-// |  56102|     1|3078.0|
-// | 199117|     1|3078.0|
-// |  89228|     1|3078.0|
-// |  96194|     1|3078.0|
-// |  57253|     1|3078.0|
-// | 210692|     0|3078.0|
-// |  78498|     1|3078.0|
-// | 219444|     0|3078.0|
-// | 122871|     1|3078.0|
-// | 313232|     0|3078.0|
-// | 136309|     1|3078.0|
-// | 352322|     0|3078.0|
-// | 236222|     0|3078.0|
-// | 168879|     1|3078.0|
-// | 235290|     0|3078.0|
-// | 119514|     1|3078.0|
-// | 647446|     0|3078.0|
-// | 234781|     0|3078.0|
-// +-------+------+------+
-// only showing top 20 rows
+// agdat: DataFrame = [acres92: int, acres87: int ... 2 more fields]
+agdat.limit(5).show
+// +-------+-------+------+------+
+// |acres92|acres87|lt200k|     N|
+// +-------+-------+------+------+
+// | 175209| 179311|     1|3078.0|
+// | 138135| 145104|     1|3078.0|
+// |  56102|  59861|     1|3078.0|
+// | 199117| 220526|     1|3078.0|
+// |  89228| 105586|     1|3078.0|
+// +-------+-------+------+------+
 //
 ```
+
+### SRS class
 
 The `SRS` class takes a `DataFrame` and a `Column` representing the population size (`popSize`) as arguments. 
 
 ```scala 
-SRS(sdat, popSize = col("N"))
-// res1: SRS = SRS(
-//   [acres92: int, lt200k: int ... 1 more field],
-//   N,
-//   null,
-//   null,
-//   0.05
-// )
+SRS(dat = agdat, popSize = col("N"))
 ```
 
-The sampling weights (w = N/n) are computed using the sample size of the data (n = `smpSize`) and the population size (N = `popSize`). You can override this computation by providing your own weight as an argument, which must be a constant `lit(weight)`.
+The sampling weights (w = N/n) are computed using the sample size of the data (n = `smpSize`) and the population size (N = `popSize`). You can override this computation by providing your own weight as an argument, which must be a constant `lit(weight)`. A finite population correction (FPC) factor will also be calculated. For confidence intervals, shown later, the default alpha value is 0.05. You can inspect these values like so:
 
-
-```scala 
-SRS(sdat, popSize = col("N"), weights = lit(3078/300))
-// res2: SRS = SRS(
-//   [acres92: int, lt200k: int ... 1 more field],
+```scala
+val srs = SRS(agdat, popSize = col("N"), weights = lit(3078/300))
+// srs: SRS = SRS(
+//   [acres92: int, acres87: int ... 2 more fields],
 //   N,
 //   10,
 //   null,
 //   0.05
 // )
+srs.fpc 
+// res1: Column = (1 - (smpSize / popSize)) 
+srs.alpha
+// res2: Double = 0.05
 ```
 
-The 
-variance of `acres92`  with the finite population correction (FPC) factor. You
-can specify any column name, but you must make sure you pass a column called
-`N`, which represents the population total.
+Given an `SRS` instance with the given parameters, you can estimate the mean of a
+quantity using `svymean`
+
+
+Estimate the total using `svytotal`:
+```scala
+srs.svymean(y = col("acres92"))
+// res3: DataFrame = [strata: int, yest: double ... 7 more fields]
+```
+
+Estimate the total using `svytotal`:
+```scala
+srs.svytotal(y = col("acres92"))
+// res4: DataFrame = [strata: int, yest: double ... 7 more fields]
+```
+
+The `svymean` method also works for proportions:
 
 ```scala
-val srs = SRS(sdat, popSize = col("N"))
-// srs: SRS = SRS(
-//   [acres92: int, lt200k: int ... 1 more field],
-//   N,
-//   null,
-//   null,
-//   0.05
-// )
+srs.svymean(y = col("lt200k"))
+// res5: DataFrame = [strata: int, yest: double ... 7 more fields]
 ```
 
-The `Simple` class is used to obtain estimates from a SRS design. To
-compute either the estimated mean or total, use the `svymean` and `svytotal` methods respectively. 
+To estimate the ratio, use the `svyratio` method. 
 
-```scala
-val acr92mean = srs.svymean(y = col("acres92"))
-// acr92mean: DataFrame = [strata: int, yest: double ... 7 more fields]
-acr92mean.show
-// +------+-----------------+------------------+------------------+------------------+-----+------------------+-------+-------+
-// |strata|             yest|               yse|                lb|                ub|   df|             tstat|smpSize|popSize|
-// +------+-----------------+------------------+------------------+------------------+-----+------------------+-------+-------+
-// |     1|297897.0466666667|18898.434428031083|260706.25686407625|335087.83646925713|299.0|1.9679296686834136|  300.0| 3078.0|
-// +------+-----------------+------------------+------------------+------------------+-----+------------------+-------+-------+
-// 
-val acr92total = srs.svytotal(y = col("acres92"))
-// acr92total: DataFrame = [strata: int, yest: double ... 7 more fields]
-acr92total.show
-// +------+--------------+--------------------+-------------------+--------------------+-----+------------------+-------+-------+
-// |strata|          yest|                 yse|                 lb|                  ub|   df|             tstat|smpSize|popSize|
-// +------+--------------+--------------------+-------------------+--------------------+-----+------------------+-------+-------+
-// |     1|9.1692710964E8|5.8169381169479676E7|8.024538586276267E8|1.0314003606523733E9|299.0|1.9679296686834136|  300.0| 3078.0|
-// +------+--------------+--------------------+-------------------+--------------------+-----+------------------+-------+-------+
-//
-```
-
-The methods also work for proportions.
-
-```scala
-val ltsrs = SRS(sdat, popSize = col("N"))
-// ltsrs: SRS = SRS(
-//   [acres92: int, lt200k: int ... 1 more field],
-//   N,
-//   null,
-//   null,
-//   0.05
-// )
-// ltsrs.show
-val lt200mean = ltsrs.svymean(y = col("lt200k"))
-// lt200mean: DataFrame = [strata: int, yest: double ... 7 more fields]
-lt200mean.show
-// +------+----+-------------------+-------------------+------------------+-----+------------------+-------+-------+
-// |strata|yest|                yse|                 lb|                ub|   df|             tstat|smpSize|popSize|
-// +------+----+-------------------+-------------------+------------------+-----+------------------+-------+-------+
-// |     1|0.51|0.02746498377860801|0.45595084357216864|0.5640491564278314|299.0|1.9679296686834136|  300.0| 3078.0|
-// +------+----+-------------------+-------------------+------------------+-----+------------------+-------+-------+
-// 
-val lt200total = ltsrs.svytotal(y = col("lt200k"))
-// lt200total: DataFrame = [strata: int, yest: double ... 7 more fields]
-lt200total.show
-// +------+-------+-----------------+------------------+-----------------+-----+------------------+-------+-------+
-// |strata|   yest|              yse|                lb|               ub|   df|             tstat|smpSize|popSize|
-// +------+-------+-----------------+------------------+-----------------+-----+------------------+-------+-------+
-// |     1|1569.78|84.53722007055545|1403.4166965151348|1736.143303484865|299.0|1.9679296686834136|  300.0| 3078.0|
-// +------+-------+-----------------+------------------+-----------------+-----+------------------+-------+-------+
-//
-```
-
-Note that you can specify the alpha value to calculate confidence intervals as
-follows (the default alpha is 0.05).
 
 ```scala 
-val t3 = ltsrs.svymean(0.1)
-t3.show
+srs.svyratio(num = col("acres92"), den = col("acres87"))
+// res6: DataFrame = [strata: int, yest: double ... 7 more fields]
+```
+
+### Estimates by strata
+
+To estimate means (proportions) or totals by strata, pass an argument to the
+`strata` parameter. To demonstrate, I read in agricultural data stratified by
+region. 
+
+```scala 
+val agstrat = spark.read
+  .option("inferSchema", "true")
+  .option("header", "true")
+  .csv(s"$path/agstrat.csv")
+  .withColumn("N", 
+    when(col("region") === "NE", 220.0)
+    .when(col("region") === "NC", 1054.0)
+    .when(col("region") === "S", 1382.0)
+    .when(col("region") === "W", 422.0))
+// agstrat: DataFrame = [county: string, state: string ... 4 more fields]
+```
+
+Now pass the argument to `strata`:
+
+```scala
+val tsrs = SRS(agstrat, popSize = col("N"), strata = col("region"))
+// tsrs: SRS = SRS(
+//   [county: string, state: string ... 4 more fields],
+//   N,
+//   null,
+//   region,
+//   0.05
+// )
+```
+
+And call `svymean` or `svytotal`:
+
+```scala
+tsrs.svymean(col("acres92"))
+// res7: DataFrame = [strata: string, yest: double ... 7 more fields]
+tsrs.svytotal(col("acres92"))
+// res8: DataFrame = [strata: string, yest: double ... 7 more fields]
 ```
 

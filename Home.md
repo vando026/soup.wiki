@@ -12,7 +12,6 @@ Once this step is complete, you can import the soup objects like below:
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.functions._
 import conviva.soup.Design._
-import conviva.soup.Compute._
 
 val spark = SparkSession.builder
   .master("local[*]")
