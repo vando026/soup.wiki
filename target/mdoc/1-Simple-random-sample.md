@@ -17,7 +17,7 @@ import conviva.soup.Design._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@581c7776
+// spark: SparkSession = org.apache.spark.sql.SparkSession@7fe2d4f4
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
