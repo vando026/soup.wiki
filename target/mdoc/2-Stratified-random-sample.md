@@ -10,7 +10,7 @@ import conviva.soup.Design._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@6063b88d
+// spark: SparkSession = org.apache.spark.sql.SparkSession@5f6480e
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -27,7 +27,7 @@ val strdat = spark.read
     .when(col("region") === "NC", 1054.0)
     .when(col("region") === "S", 1382.0)
     .when(col("region") === "W", 422.0))
-// strdat: DataFrame = [county: string, state: string ... 5 more fields]
+// strdat: DataFrame = [county: string, state: string ... 6 more fields]
 ```
 
 We pass the `region` column as an argument to the `strata` parameter. The estimated  means and totals by group are obtained using the `svymeans` and `svytotal` methods:
@@ -35,7 +35,7 @@ We pass the `region` column as an argument to the `strata` parameter. The estima
 ```scala
 val dstr = STRS(strdat, popSize = col("N"), strata = col("region"))
 // dstr: STRS = STRS(
-//   [county: string, state: string ... 5 more fields],
+//   [county: string, state: string ... 6 more fields],
 //   N,
 //   null,
 //   region,

@@ -1,13 +1,13 @@
-This page demonstrates how to estimate population quantities using data from a simple
+This page documents how to estimate population quantities using data obtained from a simple
 random sample (SRS).
 
 ### Demo: agricultural data
 
-For demonstration, I use data collected from a simple random sample of 300
-farms from a population of 3078 farms in the United States.  The column
-`acres92` and  `acres87` are the number of acres each farm has for 1992 and
-1987, respectively. I create a third column (`lt200k`), which assigns a farm
-the value 1 if the farm has greater than 200,000 acres, otherwise 0.
+The data comes from 300 farms sampled from a population of 3078 farms in the
+United States.  The columns `acres92` and  `acres87` represent the number of acres
+for each farm in 1992 and 1987, respectively. I create a column (`lt200k`),
+which assigns a farm the value 1 if a farm has less than 200,000 acres,
+otherwise 0.
 
 The code below imports the soup `Design` object and reads the data.
 ```scala 
@@ -18,7 +18,7 @@ import conviva.soup.Design._
 val spark = SparkSession.builder
   .master("local[*]")
   .getOrCreate
-// spark: SparkSession = org.apache.spark.sql.SparkSession@6063b88d
+// spark: SparkSession = org.apache.spark.sql.SparkSession@5f6480e
 
 // use test dataset for demo
 val path = "./soup/src/test/data"
@@ -28,126 +28,134 @@ val path = "./soup/src/test/data"
 val agdat = spark.read
   .option("inferSchema", "true")
   .option("header", "true")
-  .csv(s"$path/agsrs2.csv")
-  .select(
-    col("acres92"),
-    col("acres87"),
-    when(col("acres92") < 2e5, 1).otherwise(0).alias("lt200k")
-  )
-  .withColumn("N", lit(3078.0))
-// agdat: DataFrame = [acres92: int, acres87: int ... 2 more fields]
+  .csv(s"$path/agstrat.csv")
+  .withColumn("lt200k", when(col("acres92") < 2e5, 1).otherwise(0).alias("lt200k"))
+  .withColumn("N", lit(3078.0)) // the number of farms in population
+// agdat: DataFrame = [county: string, state: string ... 6 more fields] // the number of farms in population
 agdat.limit(5).show
-// +-------+-------+------+------+
-// |acres92|acres87|lt200k|     N|
-// +-------+-------+------+------+
-// | 175209| 179311|     1|3078.0|
-// | 138135| 145104|     1|3078.0|
-// |  56102|  59861|     1|3078.0|
-// | 199117| 220526|     1|3078.0|
-// |  89228| 105586|     1|3078.0|
-// +-------+-------+------+------+
+// +----------------+-----+-------+------+-----------+-------+------+------+
+// |          county|state|acres92|region|      strwt|acres87|lt200k|     N|
+// +----------------+-----+-------+------+-----------+-------+------+------+
+// |   PIERCE COUNTY|   NE| 297326|    NC|10.23300971| 179311|     0|3078.0|
+// | JENNINGS COUNTY|   IN| 124694|    NC|10.23300971| 145104|     1|3078.0|
+// |    WAYNE COUNTY|   OH| 246938|    NC|10.23300971|  59861|     0|3078.0|
+// |VAN BUREN COUNTY|   MI| 206781|    NC|10.23300971| 220526|     0|3078.0|
+// |  OZAUKEE COUNTY|   WI|  78772|    NC|10.23300971| 105586|     1|3078.0|
+// +----------------+-----+-------+------+-----------+-------+------+------+
 //
 ```
 
-### Estimation
+### SRS class
 
-This section shows how to estimate means (proportions), totals, and ratios
-using the `SRS` class.  The `SRS` class requires a `DataFrame` and a `Column`
-representing the population size (`popSize`) as arguments. 
+The `SRS` class is used to estimate population quantities from a SRS. It
+requires a `DataFrame` and a `Column` representing the population size
+(`popSize`) as arguments. An instance is created as follows:
+
+```scala
+val srs = SRS(agdat, popSize = col("N")))
+```
+
+There is also weight parameter; if omitted, a default sampling weight is computed
+as w = N/n, where  n is the sample size (`smpSize`) and N is the population
+size (`popSize`). For this dataset, the sampling weight = 3078/300. You can
+override this weight with your own custom weight.
 
 ```scala
 val srs = SRS(agdat, popSize = col("N"), weights = lit(3078/300))
 // srs: SRS = SRS(
-//   [acres92: int, acres87: int ... 2 more fields],
+//   [county: string, state: string ... 6 more fields],
 //   N,
 //   10,
 //   null,
 //   0.05
 // )
 ```
+A finite population correction (FPC) factor is also calculated. For confidence
+intervals, the default alpha value is 0.05, which you can change with the
+`alpha` parameter.
 
-The sampling weights (w = N/n) are computed using the sample size of the data (n = `smpSize`) and the population size (N = `popSize`). You can override this computation by providing your own weight as an argument, which must be a `Column` class. A finite population correction (FPC) factor will also be calculated. For confidence intervals, shown later, the default alpha value is 0.05, which you can change with the `alpha` parameter.
+### Estimation
 
-
-Given an `SRS` instance, you can estimate the mean of a quantity using `svymean`:
+Given an `SRS` instance, you can estimate the mean or a proportion
+using `svymean`:
 
 ```scala
 val ac92mean = srs.svymean(y = col("acres92"))
-// ac92mean: DataFrame = [strata: int, yest: double ... 5 more fields]
+// ac92mean: DataFrame = [ybar: double, yest: double ... 5 more fields]
 ac92mean.show
-// +------+------------------+------------------+------------------+-----------------+-----+------------------+
-// |strata|              yest|               yse|                lb|               ub|   df|             tstat|
-// +------+------------------+------------------+------------------+-----------------+-----+------------------+
-// |     1|290347.99870045483|18871.884498936968|253209.45729103015|327486.5401098795|299.0|1.9679296686834136|
-// +------+------------------+------------------+------------------+-----------------+-----+------------------+
+// +---------+-----------------+-----------------+-----------------+-----------------+-----+------------------+
+// |     ybar|             yest|              yse|               lb|               ub|   df|             tstat|
+// +---------+-----------------+-----------------+-----------------+-----------------+-----+------------------+
+// |295612.67|288121.5107212476|18333.53256492687|252042.4080549545|324200.6133875407|299.0|1.9679296686834136|
+// +---------+-----------------+-----------------+-----------------+-----------------+-----+------------------+
+// 
+val ac92prop = srs.svymean(y = col("lt200k"))
+// ac92prop: DataFrame = [ybar: double, yest: double ... 5 more fields]
+ac92prop.show
+// +------------------+------------------+--------------------+-------------------+------------------+-----+------------------+
+// |              ybar|              yest|                 yse|                 lb|                ub|   df|             tstat|
+// +------------------+------------------+--------------------+-------------------+------------------+-----+------------------+
+// |0.5133333333333333|0.5003248862897985|0.027422130554483854|0.44636006199311984|0.5542897105864772|299.0|1.9679296686834136|
+// +------------------+------------------+--------------------+-------------------+------------------+-----+------------------+
 //
 ```
-or the total using `svytotal`:
+
+For totals, use `svytotal`:
+
 ```scala
 val ac92tot = srs.svytotal(y = col("acres92"))
-// ac92tot: DataFrame = [strata: int, yest: double ... 5 more fields]
+// ac92tot: DataFrame = [ybar: double, yest: double ... 5 more fields]
 ac92tot.show
-// +------+-----------+-------------------+-------------------+--------------------+-----+------------------+
-// |strata|       yest|                yse|                 lb|                  ub|   df|             tstat|
-// +------+-----------+-------------------+-------------------+--------------------+-----+------------------+
-// |     1|8.9369114E8|5.808766048772799E7|7.793787095417908E8|1.0080035704582092E9|299.0|1.9679296686834136|
-// +------+-----------+-------------------+-------------------+--------------------+-----+------------------+
+// +---------+-----------+------------------+-------------------+-------------------+-----+------------------+
+// |     ybar|       yest|               yse|                 lb|                 ub|   df|             tstat|
+// +---------+-----------+------------------+-------------------+-------------------+-----+------------------+
+// |295612.67|8.8683801E8|5.64306132348449E7|7.757865319931498E8|9.978894880068502E8|299.0|1.9679296686834136|
+// +---------+-----------+------------------+-------------------+-------------------+-----+------------------+
 //
 ```
 
-The `svymean` method also works for proportions:
-
-```scala
-val ac92prop = srs.svymean(y = col("lt200k"))
-// ac92prop: DataFrame = [strata: int, yest: double ... 5 more fields]
-ac92prop.show
-// +------+-------------------+--------------------+------------------+------------------+-----+------------------+
-// |strata|               yest|                 yse|                lb|                ub|   df|             tstat|
-// +------+-------------------+--------------------+------------------+------------------+-----+------------------+
-// |     1|0.49707602339181284|0.027426398922562392|0.4431027992469555|0.5510492475366702|299.0|1.9679296686834136|
-// +------+-------------------+--------------------+------------------+------------------+-----+------------------+
-//
-```
-
-To estimate the ratio, use the `svyratio` method. 
+To estimate the ratio, use the `svyratio` method:
 
 ```scala 
 val acrat = srs.svyratio(num = col("acres92"), den = col("acres87"))
-// acrat: DataFrame = [strata: int, yest: double ... 5 more fields]
+// acrat: DataFrame = [1: int, yest: double ... 5 more fields]
 acrat.show
-// +------+------------------+--------------------+------------------+------------------+-----+------------------+
-// |strata|              yest|                 yse|                lb|                ub|   df|             tstat|
-// +------+------------------+--------------------+------------------+------------------+-----+------------------+
-// |     1|0.9865652371433473|0.005742394002369246|0.9752646096168152|0.9978658646698795|299.0|1.9679296686834136|
-// +------+------------------+--------------------+------------------+------------------+-----+------------------+
+// +---+------------------+-------------------+------------------+------------------+-----+------------------+
+// |  1|              yest|                yse|                lb|                ub|   df|             tstat|
+// +---+------------------+-------------------+------------------+------------------+-----+------------------+
+// |  1|0.9789999167311697|0.08652157752635647|0.8087315373357608|1.1492682961265788|299.0|1.9679296686834136|
+// +---+------------------+-------------------+------------------+------------------+-----+------------------+
 //
+```
+
+Another useful method is `summary`, which gives the aggregated data (mean, total, variance, etc) for a quantity
+`y`. 
+
+```scal mdoc
+acrat.summary(y = col("acres92"))
 ```
 
 ### Estimation by strata
 
-To estimate means (proportions) or totals by strata, pass an argument to the
-`strata` parameter. To demonstrate, I read in agricultural data stratified by
-region. 
+Estimates for  means (proportions), totals and ratios can be obtained by
+strata. To do this, we must pass  arguments to the `strata` and `popSize`
+parameters. Previously, the `popSize` was a single value,  `N = 3078`; in the
+code below, `popSize` is now the number of farms in each population strata.
 
 ```scala 
-val agstrat = spark.read
-  .option("inferSchema", "true")
-  .option("header", "true")
-  .csv(s"$path/agstrat.csv")
-  .withColumn("N", 
-    when(col("region") === "NE", 220.0)
-    .when(col("region") === "NC", 1054.0)
-    .when(col("region") === "S", 1382.0)
-    .when(col("region") === "W", 422.0))
-// agstrat: DataFrame = [county: string, state: string ... 4 more fields]
+// make a new popSize column
+val regionCode: Column = typedLit(
+    Map("NE" -> 220.0, "NC" -> 1054.0, "S" -> 1382.0, "W" -> 422.0))
+// regionCode: Column = keys: [NE,NC,S,W], values: [220.0,1054.0,1382.0,422.0]
+val agdat2 = agdat.withColumn("N", regionCode(col("region")))
+// agdat2: DataFrame = [county: string, state: string ... 6 more fields]
 ```
-
-Now pass the argument to `strata`:
+Next, initiate a new instance of the `SRS` class with the `popSize` and `strata` parameters:
 
 ```scala
-val tsrs = SRS(agstrat, popSize = col("N"), strata = col("region"))
+val tsrs = SRS(agdat2, popSize = col("N"), strata = col("region"))
 // tsrs: SRS = SRS(
-//   [county: string, state: string ... 4 more fields],
+//   [county: string, state: string ... 6 more fields],
 //   N,
 //   null,
 //   region,
@@ -160,7 +168,7 @@ And call `svymean` or `svytotal`:
 ```scala
 tsrs.svymean(col("acres92")).show
 // +------+------------------+------------------+------------------+------------------+-----+------------------+
-// |strata|              yest|               yse|                lb|                ub|   df|             tstat|
+// |region|              yest|               yse|                lb|                ub|   df|             tstat|
 // +------+------------------+------------------+------------------+------------------+-----+------------------+
 // |    NE| 97629.80952380953|18149.493862716245|59770.628739807195|135488.99030781185| 20.0|  2.08596344726587|
 // |    NC| 300504.1553398058|16107.589410964953| 268554.8281188494|332453.48256076226|102.0|1.9834952584033176|
@@ -170,7 +178,7 @@ tsrs.svymean(col("acres92")).show
 // 
 tsrs.svytotal(col("acres92")).show
 // +------+--------------------+--------------------+--------------------+--------------------+-----+------------------+
-// |strata|                yest|                 yse|                  lb|                  ub|   df|             tstat|
+// |region|                yest|                 yse|                  lb|                  ub|   df|             tstat|
 // +------+--------------------+--------------------+--------------------+--------------------+-----+------------------+
 // |    NE|2.1478558095238097E7|  3992888.6497975737|1.3149538322757585E7|2.9807577867718607E7| 20.0|  2.08596344726587|
 // |    NC| 3.167313797281553E8|1.6977399239157062E7|2.8305678883726716E8|3.5040597061904347E8|102.0|1.9834952584033176|
@@ -180,3 +188,22 @@ tsrs.svytotal(col("acres92")).show
 //
 ```
 
+As before, you can override the weights:
+
+```scala
+val wts: Column = typedLit(
+Map("NE" -> 2.0, "NC" -> 1.0, "S" -> 9.0, "W" -> 7.0))
+// wts: Column = keys: [NE,NC,S,W], values: [2.0,1.0,9.0,7.0]
+val wcol: Column = wts(col("region"))
+// wcol: Column = keys: [NE,NC,S,W], values: [2.0,1.0,9.0,7.0][region]
+val tsrs2 = SRS(agdat, popSize = col("N"), weights = wcol, strata = col("region"))
+// tsrs2: SRS = SRS(
+//   [county: string, state: string ... 6 more fields],
+//   N,
+//   keys: [NE,NC,S,W], values: [2.0,1.0,9.0,7.0][region],
+//   region,
+//   0.05
+// )
+tsrs2.summary(y = col("acres92"))
+// res7: DataFrame = [region: string, ybar: double ... 6 more fields]
+```
